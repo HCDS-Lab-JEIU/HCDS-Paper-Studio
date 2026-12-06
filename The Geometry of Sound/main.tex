@@ -1,0 +1,35 @@
+\documentclass[11pt]{article}
+\input{style}
+
+\title{The Geometry of Sound}
+\author{HCDS Lab}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Two pure tones can produce a pulse that
+neither contains alone. We trace this
+rhythm to the changing phase difference
+between a pair of sine waves.
+\end{abstract}
+
+\section{Superposition}
+Consider two tones of equal amplitude.
+At a fixed point, the combined signal is
+\[
+  s(t) = \sin(2\pi f_1 t)
+       + \sin(2\pi f_2 t).
+\]
+
+\input{wave}
+
+\section{Reading the envelope}
+In Figure~\ref{fig:beats}, the peaks
+grow as the waves align and
+shrink as they drift apart. The beat
+frequency is $|f_1-f_2|$. For tones at
+440 and 444 Hz, a listener hears four
+pulses each second.
+
+\end{document}

@@ -1,0 +1,19 @@
+\usepackage[paperwidth=165mm,paperheight=225mm,margin=19mm]{geometry}
+\usepackage{xcolor,xeCJK}
+\IfFontExistsTF{Malgun Gothic}{\setCJKmainfont{Malgun Gothic}}{\setCJKmainfont{Noto Serif CJK KR}}
+\definecolor{ink}{HTML}{162D3A}
+\definecolor{pine}{HTML}{007E75}
+\definecolor{mist}{HTML}{EDF6F4}
+\pagestyle{empty}
+\setlength{\parindent}{0pt}
+\makeatletter
+\renewcommand{\maketitle}{%
+  \color{ink}
+  {\color{pine}\sffamily\bfseries\small FIELD NOTES \quad / \quad ACOUSTICS \hfill 01\par
+  \vspace{3pt}\hrule height 0.8pt}
+  \vspace{16pt}
+  {\huge\bfseries\@title\par}
+  \vspace{4pt}{\sffamily\@author\par}\vspace{16pt}}
+\makeatother
+\renewenvironment{abstract}{\small\textcolor{pine}{\sffamily\bfseries ABSTRACT}\quad}{\par}
+\renewcommand{\thesection}{\textcolor{pine}{0\arabic{section}}}

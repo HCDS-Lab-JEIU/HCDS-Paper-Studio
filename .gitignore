@@ -1,0 +1,70 @@
+# Public distribution is opt-in. Unlisted files and directories stay local,
+# including chat databases, transcripts, attachments, papers, keys, logs,
+# device-specific paths, benchmarks, caches and build output.
+*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/LICENSE
+!/AGENTS.md
+!/agent.md
+!/requirements.txt
+!/build-launcher.cmd
+!/HCDS-Paper-Studio.cmd
+!/HCDS-Paper-Studio.ico
+!/Launcher.cs
+
+# Application
+!/app.py
+!/assistant_panel.py
+!/chat_images.py
+!/chat_store.py
+!/conversation.py
+!/design.py
+!/figures.py
+!/image_context.py
+!/inverse.py
+!/paper_bar.py
+!/paper_context.py
+!/paper_images.py
+!/preview.py
+!/publish.py
+!/reading.py
+!/recall_bar.py
+!/references.py
+!/safe_aux.py
+!/syncmap.py
+
+# Synthetic tests and the bundled example only
+!/test_ai.py
+!/test_app.py
+!/test_cache.py
+!/test_conversation.py
+!/test_figures.py
+!/test_image_context.py
+!/test_images.py
+!/test_labels.py
+!/test_paper_chat.py
+!/test_paper_context.py
+!/test_paper_images.py
+!/test_preview.py
+!/test_publish.py
+!/test_references.py
+!/test_safe_aux.py
+!/test_store.py
+!/test_release.py
+!/bench_preview.py
+!/The Geometry of Sound/
+!/The Geometry of Sound/main.tex
+!/The Geometry of Sound/style.tex
+!/The Geometry of Sound/wave.tex
+
+# Reviewed documentation
+!/docs/
+!/docs/user-guide/
+!/docs/user-guide/README.md
+!/docs/images/
+!/docs/images/agent.png
+!/docs/images/editor.png
+!/docs/images/graph.png
+!/docs/images/materials.png
