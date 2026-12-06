@@ -1,5 +1,10 @@
 """Local, bounded image attachments for the chat composer."""
 from pathlib import Path
+from html.parser import HTMLParser
+import re
+from PySide6.QtCore import QUrl, QTimer
+from PySide6.QtNetwork import QNetworkAccessManager, QNetworkRequest, QNetworkReply
+from PySide6.QtWidgets import QPlainTextEdit
 
 from PySide6.QtCore import QBuffer, QEvent, QIODevice, QSize, Qt, Signal
 from PySide6.QtGui import QColorSpace, QIcon, QImage, QImageReader, QKeySequence, QPainter, QPixmap
@@ -16,6 +21,65 @@ MAX_TOTAL = 32 * 1024**2
 MAX_PIXELS = 32_000_000
 EDGE = 2048
 FORMATS = {".png": b"png", ".jpg": b"jpeg", ".jpeg": b"jpeg", ".webp": b"webp"}
+
+
+class ImageSource(HTMLParser):
+    src = None
+    has_text = False
+
+    def handle_data(self, data):
+        if data.strip():
+            self.has_text = True
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "img" and not self.src:
+            self.src = dict(attrs).get("src")
+
+
+def web_image(mime):
+    source = ImageSource()
+    if mime.hasHtml():
+        try:
+            source.feed(mime.html())
+        except (AssertionError, ValueError):
+            return None
+        if source.has_text and not mime.hasUrls():
+            return None
+    urls = mime.urls()
+    if source.src:
+        urls.insert(0, QUrl(source.src))
+    for url in urls:
+        if url.scheme() != "https" or not url.host():
+            continue
+        github = url.host() == "github.com"
+        if (source.src or Path(url.path()).suffix.lower() in FORMATS
+                or github and url.path().startswith("/user-attachments/assets/")):
+            if github and re.match(r"^/[^/]+/[^/]+/blob/", url.path()):
+                url = QUrl(url.toString(QUrl.FullyEncoded).replace("/blob/", "/raw/", 1))
+            return url
+
+
+def encoded_image(data, name):
+    if len(data) > MAX_FILE:
+        raise ValueError("24 MB 이하의 이미지를 선택하세요.")
+    buffer = QBuffer()
+    buffer.setData(data)
+    buffer.open(QIODevice.ReadOnly)
+    fmt = bytes(QImageReader.imageFormat(buffer))
+    if fmt not in FORMATS.values():
+        raise ValueError("PNG, JPEG 또는 WebP 이미지를 복사해 붙여넣으세요.")
+    return normalize(_read(buffer, fmt), name)
+
+
+class ChatEditor(QPlainTextEdit):
+    def canInsertFromMimeData(self, mime):
+        return ImageTray._has_image(mime) or super().canInsertFromMimeData(mime)
+
+    def insertFromMimeData(self, mime):
+        if self.tray._has_image(mime):
+            self.tray._paste(mime)
+        else:
+            super().insertFromMimeData(mime)
 
 
 def _size(size):
@@ -148,6 +212,9 @@ class ImageTray(QWidget):
     def __init__(self, compose):
         super().__init__(compose.parentWidget())
         self.compose = compose
+        compose.tray = self
+        self.network = QNetworkAccessManager(self)
+        self.pending = set()
         self.root = None
         self.images = []
         self.row = QHBoxLayout(self)
@@ -164,7 +231,7 @@ class ImageTray(QWidget):
 
     def _insert(self, load):
         try:
-            if len(self.images) >= MAX_FILES:
+            if len(self.images) + len(self.pending) >= MAX_FILES:
                 raise ValueError("한 번에 최대 4장까지 첨부할 수 있습니다.")
             image = load()
             if sum(len(i["data"]) for i in self.images) + len(image["data"]) > MAX_TOTAL:
@@ -197,6 +264,10 @@ class ImageTray(QWidget):
         return self._insert(load)
 
     def clear(self):
+        for reply in list(self.pending):
+            self.pending.remove(reply)
+            reply.abort()
+        self.attach_button.setText("＋ 첨부")
         self.images = []
         self._draw()
 
@@ -240,17 +311,57 @@ class ImageTray(QWidget):
 
     @staticmethod
     def _has_image(mime):
-        return mime and (mime.hasImage() or (mime.hasUrls() and any(u.isLocalFile() for u in mime.urls())))
+        return bool(mime and (mime.hasImage() or any(u.isLocalFile() for u in mime.urls())
+                    or any(mime.hasFormat(f) for f in ("image/png", "image/jpeg", "image/webp", "PNG"))
+                    or web_image(mime)))
 
     def _paste(self, mime):
         paths = [u.toLocalFile() for u in mime.urls() if u.isLocalFile()]
         if paths:
             self._files(paths)
-        else:
+            return
+        if mime.hasImage():
             data = mime.imageData()
             if isinstance(data, QPixmap):
                 data = data.toImage()
-            self._insert(lambda: normalize(data if isinstance(data, QImage) else QImage(), "캡처.png"))
+            if isinstance(data, QImage) and not data.isNull():
+                self._insert(lambda: normalize(data, "캡처.png"))
+                return
+        for fmt in ("image/png", "image/jpeg", "image/webp", "PNG"):
+            if mime.hasFormat(fmt):
+                self._insert(lambda: encoded_image(mime.data(fmt), "캡처.png"))
+                return
+        url = web_image(mime)
+        if url:
+            self._download(url)
+
+    def _download(self, url):
+        if len(self.pending) + len(self.images) >= MAX_FILES:
+            QMessageBox.information(self.compose, "첨부", "이미지는 최대 4장까지 첨부할 수 있습니다.")
+            return
+        reply = self.network.get(QNetworkRequest(url))
+        self.pending.add(reply)
+        self.attach_button.setText("불러오는 중…")
+        timer = QTimer(reply)
+        timer.setSingleShot(True)
+        timer.timeout.connect(reply.abort)
+        timer.start(20000)
+        reply.readyRead.connect(lambda: reply.abort() if reply.bytesAvailable() > MAX_FILE else None)
+
+        def finish():
+            timer.stop()
+            reply.deleteLater()
+            if reply not in self.pending:
+                return
+            self.pending.remove(reply)
+            if not self.pending:
+                self.attach_button.setText("＋ 첨부")
+            if reply.error() != QNetworkReply.NoError:
+                QMessageBox.information(self.compose, "첨부", "이미지를 불러오지 못했습니다. 브라우저에서 이미지 복사를 사용하세요.")
+                return
+            self._insert(lambda: encoded_image(reply.readAll(), url.fileName() or "웹 이미지"))
+
+        reply.finished.connect(finish)
 
     def eventFilter(self, watched, event):
         if event.type() == QEvent.KeyPress and event.matches(QKeySequence.Paste):
