@@ -758,8 +758,61 @@ def application():
     return app
 
 
+def check_pdf(app, report=None):
+    """Run the release smoke test without reading the user's recent papers or chat."""
+    import tempfile
+    import time
+    from folio.assistant.assistant_panel import chat_guide
+    from folio.assistant.chat_store import ChatStore
+
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            win = Window(QSettings(str(Path(folder)/"test.ini"), QSettings.IniFormat))
+            win.setAttribute(Qt.WA_DontShowOnScreen)
+            win.ai.threads.store = ChatStore(":memory:")
+            preview = win.preview
+            preview._cache_path = lambda: Path(folder)/"preview.pdf"
+            def fail(error):
+                raise RuntimeError(str(error))
+            win.error = fail
+            try:
+                if "Figure 1" not in chat_guide() or not win.project(SAMPLE, confirmed=True):
+                    raise RuntimeError("Missing agent guide or bundled example.")
+                win.show()
+                deadline = time.monotonic()+320
+                while not preview._pdf:
+                    app.processEvents()
+                    if preview._log and not preview._pdf:
+                        raise RuntimeError(preview._log)
+                    if time.monotonic() >= deadline:
+                        raise RuntimeError("Preview timed out.")
+                    time.sleep(.01)
+                text = "".join(preview.doc.getAllText(0).text().split())
+                if (preview.doc.pageCount()!=1 or "TheGeometryofSound" not in text
+                    or preview.labels.get("fig:beats")!=("1","1")
+                    or preview.doc.render(0,QSize(384,512)).isNull()):
+                    raise RuntimeError("Unexpected sample text, figure number, page count or rendering.")
+            finally:
+                win.close()
+        status, message = 0, "OK: sample PDF rendered, Figure 1 and agent guide verified."
+    except Exception as exc:
+        status, message = 1, str(exc)
+    if report:
+        # Windowed executables do not have stdout. Never overwrite an existing file.
+        try:
+            with open(report,"x",encoding="utf-8") as output:
+                output.write(message)
+        except OSError:
+            return 2
+    if sys.stdout:
+        print(message)
+    return status
+
+
 def main():
     app=application()
+    if sys.argv[1:2] == ["--check-pdf"]:
+        sys.exit(check_pdf(app,sys.argv[2] if len(sys.argv)>2 else None))
     win=Window()
     if sys.argv[1:] == ["--check"]:
         win.close()

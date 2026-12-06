@@ -5,7 +5,7 @@ import os
 import hashlib
 from folio.preview import syncmap
 from functools import partial
-from folio import ROOT
+from folio import ROOT, FROZEN
 from pathlib import Path
 import re
 import shutil
@@ -31,6 +31,11 @@ from PySide6.QtWidgets import (
 
 
 def tectonic_path():
+    if FROZEN:
+        exe = ROOT / "tools" / "tectonic.exe"
+        if not exe.is_file():
+            raise RuntimeError("포함된 LaTeX 엔진을 찾지 못했습니다. 배포 ZIP 전체를 다시 풀어주세요.")
+        return str(exe)
     found = shutil.which("tectonic")
     if found:
         return str(Path(found).resolve())

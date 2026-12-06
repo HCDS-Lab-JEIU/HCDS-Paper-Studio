@@ -1,14 +1,30 @@
 # HCDS Paper Studio
 
+**[Windows 64비트 다운로드 (ZIP)](https://github.com/HCDS-Lab-JEIU/HCDS-Paper-Studio/releases/latest/download/HCDS-Paper-Studio-Windows-x64.zip)** · [릴리스 정보 및 SHA-256 체크섬](https://github.com/HCDS-Lab-JEIU/HCDS-Paper-Studio/releases/latest)
+
+**Python이나 LaTeX를 따로 설치할 필요가 없습니다.**
+
+1. 위 ZIP을 내려받아 마우스 오른쪽 버튼으로 **모두 압축 풀기**를 선택하세요.
+2. 풀린 폴더 안의 **`HCDS-Paper-Studio.exe`**를 더블클릭하세요. `_internal`, `tools`와 예제 폴더를 실행 파일과 함께 두세요.
+3. 사인파 예제가 열리면 오른쪽 PDF를 확인하세요. **최초 실행 시 인터넷으로 LaTeX 패키지를 자동 다운로드하므로 몇 분 걸릴 수 있습니다.** 시간 초과가 표시되면 `F5`로 재시도하세요. `Ctrl+O`로 본인의 논문 폴더를 열 수 있습니다.
+
+이전에 받은 패키지는 재사용합니다. 다른 논문에 새 패키지가 필요하면 인터넷에 연결하세요.
+
+에이전트·자동 교정에는 별도로 설치한 [Codex CLI](https://github.com/openai/codex)와 로그인이, Git·Overleaf 게시에는 [Git](https://git-scm.com/download/win)과 원격 인증이 필요합니다. 편집과 PDF 출력에는 둘 다 필요 없습니다.
+
+배포본은 코드 서명되지 않았습니다. 조직 정책으로 실행이 차단되면 관리자에게 확인하세요. [Qt·PySide LGPLv3 및 외부 구성요소 소스](packaging/THIRD-PARTY.md)
+
 [HCDS Lab · JEIU](https://github.com/HCDS-Lab-JEIU)에서 여러 파일로 나뉜 LaTeX 논문을 편집하고 검토하기 위한 Windows 데스크톱 앱입니다. 왼쪽에서 소스를 열고, 오른쪽에서 PDF·파일 연결 그래프·논문 에이전트를 전환합니다. 원고는 로컬에 저장하며, 원할 때 연결된 Git 또는 Overleaf 프로젝트에 게시할 수 있습니다.
 
-[설치와 실행](#설치와-실행) · [사인파 예제 따라 하기](#사인파-예제-따라-하기) · [화면별 사용법](docs/user-guide/README.md) · [MIT 라이선스](LICENSE)
+[사인파 예제 따라 하기](#사인파-예제-따라-하기) · [화면별 사용법](docs/user-guide/README.md) · [소스로 실행하기](#설치와-실행) · [MIT 라이선스](LICENSE)
 
 [![HCDS Paper Studio에서 사인파 예제의 소스와 PDF를 나란히 연 화면](docs/images/editor.png)](docs/images/editor.png)
 
 ## 설치와 실행
 
-이 저장소는 소스 코드로 배포합니다. 아래 순서는 Windows 64비트와 Python 3.11 기준입니다.
+**Windows 배포본 사용자는 이 단계를 건너뛰세요.** 업데이트할 때는 새 ZIP을 다른 폴더에 풀고 기존 논문을 여세요. 같은 위치의 논문은 기존 대화와 설정을 이어서 사용합니다.
+
+아래는 개발자가 소스 코드에서 실행하는 방법입니다. Windows 64비트와 Python 3.11 기준입니다. 배포용 ZIP을 직접 만들려면 [Windows 패키징 안내](packaging/README.md)를 참고하세요.
 
 | 준비할 도구 | 사용 목적 |
 | --- | --- |

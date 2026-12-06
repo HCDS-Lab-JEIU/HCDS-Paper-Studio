@@ -52,6 +52,10 @@
 !/packaging/
 !/packaging/HCDS-Paper-Studio.ico
 !/packaging/Launcher.cs
+!/packaging/build_windows.py
+!/packaging/notices.py
+!/packaging/README.md
+!/packaging/THIRD-PARTY.md
 
 !/scripts/
 !/scripts/__init__.py

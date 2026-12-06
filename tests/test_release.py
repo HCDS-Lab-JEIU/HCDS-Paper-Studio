@@ -14,6 +14,19 @@ from folio.assistant import assistant_panel
 
 
 class DistributionTests(unittest.TestCase):
+    def test_frozen_engine_never_uses_path(self):
+        from folio.preview import preview
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            exe = root/"tools"/"tectonic.exe"
+            exe.parent.mkdir()
+            with patch.object(preview, "FROZEN", True), patch.object(preview, "ROOT", root), \
+                    patch.object(preview.shutil, "which", side_effect=AssertionError):
+                with self.assertRaises(RuntimeError):
+                    preview.tectonic_path()
+                exe.touch()
+                self.assertEqual(Path(preview.tectonic_path()), exe)
+
     def test_docs(self):
         for name in ("README.md","docs/user-guide/README.md","AGENTS.md","agent.md"):
             doc=ROOT/name
