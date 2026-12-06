@@ -6,5 +6,5 @@ if not exist "%CSC%" (
   echo Install the .NET Framework 4 compiler or use HCDS-Paper-Studio.cmd.
   exit /b 1
 )
-"%CSC%" /nologo /target:winexe /codepage:65001 /win32icon:"%~dp0HCDS-Paper-Studio.ico" /out:"%~dp0HCDS-Paper-Studio.exe" "%~dp0Launcher.cs"
+"%CSC%" /nologo /target:winexe /codepage:65001 /win32icon:"%~dp0packaging\HCDS-Paper-Studio.ico" /out:"%~dp0HCDS-Paper-Studio.exe" "%~dp0packaging\Launcher.cs"
 exit /b %ERRORLEVEL%

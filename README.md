@@ -59,6 +59,20 @@ tectonic --version
 
 ## 개발과 테스트
 
+최상위 `app.py`가 `folio/window.py`의 메인 창을 실행합니다.
+
+| 폴더 | 담당 기능 |
+| --- | --- |
+| `folio/editor/` | TeX 편집기 |
+| `folio/assistant/` | Codex 요청, 대화 기록과 첨부 이미지 |
+| `folio/paper/` | 원고 분석, 그림, 참고문헌과 Overleaf 게시 |
+| `folio/preview/` | 컴파일, PDF 읽기와 원문 위치 동기화 |
+| `tests/` | 자동 테스트 |
+| `scripts/` | 성능 측정 도구 |
+| `packaging/` | Windows 실행기 소스와 아이콘 |
+
+개발 도구는 저장소 최상위에서 모듈로 실행합니다. 예제 미리보기 성능을 측정하려면 Python에 `-m scripts.bench_preview`를 전달하세요.
+
 ```powershell
 & $env:HCDS_PYTHON -m unittest discover
 ```
