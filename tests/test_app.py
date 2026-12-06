@@ -29,6 +29,54 @@ class WorkspaceTests(unittest.TestCase):
             self.w.close()
         self.tmp.cleanup()
 
+    def test_file_tabs_keep_cursor_and_undo(self):
+        self.e.insertPlainText("Draft")
+        self.w.open_file(self.second)
+        self.assertEqual(self.w.files.count(),2)
+        self.assertIn("●",self.w.files.tabText(0))
+        self.w.cycle_file(1)
+        self.assertEqual(self.w.path,self.main)
+        self.assertEqual(self.e.textCursor().position(),5)
+        self.e.undo()
+        self.assertNotIn("●",self.w.files.tabText(0))
+        self.assertFalse(self.w.dirty())
+        self.w.project(self.root,confirmed=True)
+        self.assertEqual(self.w.files.count(),1)
+        self.assertTrue(self.w.files.tabButton(0,QTabBar.RightSide).isHidden())
+
+    def test_close_inactive_tab_saves_only_that_file(self):
+        self.e.insertPlainText("Draft")
+        self.w.open_file(self.second)
+        self.e.insertPlainText("Pending")
+        with patch.object(Msg,"question",return_value=Msg.Cancel):
+            self.w.close_file(0)
+        self.assertEqual(self.w.files.count(),2)
+        with patch.object(Msg,"question",return_value=Msg.Save):
+            self.w.close_file(0)
+        self.assertEqual(self.w.path,self.second)
+        self.assertEqual(self.w.files.tabData(0),self.second)
+        self.assertEqual(self.w.dirty(),[self.second])
+        self.assertTrue(self.main.read_bytes().startswith(b"Draft"))
+        self.assertNotIn(b"Pending",self.second.read_bytes())
+        self.w.close_file(0)
+        self.assertEqual(self.w.files.count(),1)
+
+    def test_close_active_tab_checks_external_edits(self):
+        self.w.open_file(self.second)
+        self.e.insertPlainText("Draft")
+        self.second.write_bytes(b"external edit")
+        with patch.object(Msg,"question",return_value=Msg.Save),patch.object(self.w,"error") as error:
+            self.w.close_file(1)
+            error.assert_called_once()
+        self.assertEqual(self.w.path,self.second)
+        self.assertEqual(self.w.dirty(),[self.second])
+        with patch.object(Msg,"question",return_value=Msg.Discard):
+            self.w.close_file(1)
+        self.assertEqual(self.w.path,self.main)
+        self.assertNotIn(self.second,self.w.preview._source[2])
+        self.w.open_file(self.second)
+        self.assertEqual(self.e.toPlainText(),"external edit")
+
     @unittest.skipUnless(os.getenv("FOLIO_TEST_TECTONIC"), "Real SyncTeX compile")
     def test_synctex_roundtrip(self):
         from folio.preview.preview import Workspace

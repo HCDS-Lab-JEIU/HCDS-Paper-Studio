@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QApplication, QDialog, QFileDialog, QHBoxLayout, QLabel, QMessageBox,
     QPushButton, QScrollArea, QVBoxLayout, QWidget,
 )
+from folio.editor.design import icon
 
 
 MAX_FILES = 4
@@ -221,7 +222,7 @@ class ImageTray(QWidget):
         self.row.setContentsMargins(0, 0, 0, 0)
         self.row.setSpacing(6)
         self.row.setAlignment(Qt.AlignLeft)
-        self.attach_button = QPushButton("＋ 첨부")
+        self.attach_button = QPushButton(icon("paperclip", "#475569"), "첨부")
         self.attach_button.setObjectName("flat")
         self.attach_button.setToolTip("이미지 또는 한 쪽 PDF 첨부 · 붙여넣기와 끌어놓기 가능")
         self.attach_button.clicked.connect(self.choose)
@@ -267,7 +268,7 @@ class ImageTray(QWidget):
         for reply in list(self.pending):
             self.pending.remove(reply)
             reply.abort()
-        self.attach_button.setText("＋ 첨부")
+        self.attach_button.setText("첨부")
         self.images = []
         self._draw()
 
@@ -283,16 +284,24 @@ class ImageTray(QWidget):
         for index, image in enumerate(self.images):
             tile = QPushButton()
             tile.setFixedSize(68, 60)
-            tile.setStyleSheet("border:1px solid #d8dfde; border-radius:8px; background:white")
-            icon = QPixmap()
-            icon.loadFromData(image["thumb"], "PNG")
-            tile.setIcon(QIcon(icon))
+            tile.setStyleSheet(
+                "QPushButton{border:1px solid #cbd5e1;border-radius:6px;padding:0;background:white}"
+                "QPushButton:hover,QPushButton:focus{border-color:#2563eb}"
+            )
+            thumb = QPixmap()
+            thumb.loadFromData(image["thumb"], "PNG")
+            tile.setIcon(QIcon(thumb))
             tile.setIconSize(QSize(62, 54))
+            tile.setAccessibleName(image["name"] + " 크게 보기")
             tile.setToolTip(image["name"] + " · 크게 보기")
             tile.clicked.connect(lambda _, item=image: view_image(self, item))
-            remove = QPushButton("×", tile)
+            remove = QPushButton(icon("close", "#ffffff"), "", tile)
             remove.setGeometry(46, 0, 22, 22)
-            remove.setStyleSheet("background:#273933;color:white;border:none;border-radius:10px")
+            remove.setStyleSheet(
+                "QPushButton{background:#334155;border:1px solid white;border-radius:11px;padding:0}"
+                "QPushButton:hover,QPushButton:focus{background:#b42338}"
+            )
+            remove.setAccessibleName(image["name"] + " 첨부 취소")
             remove.setToolTip("첨부 취소")
             remove.clicked.connect(lambda _, i=index: self._remove(i))
             self.row.addWidget(tile)
@@ -355,7 +364,7 @@ class ImageTray(QWidget):
                 return
             self.pending.remove(reply)
             if not self.pending:
-                self.attach_button.setText("＋ 첨부")
+                self.attach_button.setText("첨부")
             if reply.error() != QNetworkReply.NoError:
                 QMessageBox.information(self.compose, "첨부", "이미지를 불러오지 못했습니다. 브라우저에서 이미지 복사를 사용하세요.")
                 return

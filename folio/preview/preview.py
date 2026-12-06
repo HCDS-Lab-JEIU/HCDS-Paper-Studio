@@ -17,11 +17,12 @@ import time
 from folio.preview.safe_aux import eligible
 from folio.paper.figures import FigureCache
 from folio.paper.references import ReferenceCache
+from folio.editor.design import icon
 
 from PySide6.QtCore import (
     QBuffer, QIODevice, QMargins, QSaveFile, QStandardPaths, Qt, QTimer, Signal, Slot,
 )
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPalette, QPen
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QPainter, QPainterPath, QPalette, QPen, QPixmap
 from PySide6.QtPdf import QPdfDocument
 from PySide6.QtPdfWidgets import QPdfView
 from PySide6.QtWidgets import (
@@ -391,7 +392,18 @@ class Graph(QGraphicsView):
         self.setRenderHint(QPainter.Antialiasing)
         self.setFrameShape(QFrame.NoFrame)
         self.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
-        self.setBackgroundBrush(QColor("#f4f5f6"))
+        grid = QPixmap(16, 16)
+        grid.fill(QColor("#f5f8fc"))
+        painter = QPainter(grid)
+        painter.setPen(QColor("#cbd5e1"))
+        painter.drawPoint(8, 8)
+        painter.end()
+        self.setBackgroundBrush(QBrush(grid))
+        self.icons = {
+            key: icon(key, color).pixmap(44, 44)
+            for key, color in (("graph", "#ffffff"), ("code", "#2563eb"),
+                               ("image", "#7c3aed"), ("file", "#475569"))
+        }
 
     def populate(self, root, rows):
         scene = self.scene()
@@ -404,10 +416,12 @@ class Graph(QGraphicsView):
                 edge.lineTo(x - 15, y + 23)
                 edge.quadTo(x - 15, y + 29, x - 9, y + 29)
                 edge.lineTo(x, y + 29)
-                scene.addPath(edge, QPen(QColor("#9abeb8"), 1.6)).setZValue(-1)
+                scene.addPath(edge, QPen(QColor("#93add6"), 1.5)).setZValue(-1)
             shape = QPainterPath()
-            shape.addRoundedRect(x, y, 238, 58, 10, 10)
-            card = scene.addPath(shape, QPen(QColor("#d9dedf")), QColor("#ffffff" if i else "#087f72"))
+            shape.addRoundedRect(x, y, 250, 58, 6, 6)
+            border = "#cbd5e1" if exists else "#f1a4ae"
+            card = scene.addPath(shape, QPen(QColor(border if i else "#1d4ed8")),
+                                 QColor("#ffffff" if i else "#2563eb"))
             name = file.relative_to(root.resolve()).as_posix()
             card.setToolTip(name)
             subtitle = ("\\" + cmd if i else "메인 문서")
@@ -418,16 +432,22 @@ class Graph(QGraphicsView):
             if exists and file.suffix.lower() in (".tex", ".bib", ".cls", ".sty", ".bst"):
                 card.setData(0, str(file))
                 card.setCursor(Qt.PointingHandCursor)
+            kind = "image" if cmd == "includegraphics" else "code" if file.suffix.lower() == ".tex" else "file"
+            glyph = scene.addPixmap(self.icons[kind if i else "graph"])
+            glyph.setParentItem(card)
+            glyph.setTransformationMode(Qt.SmoothTransformation)
+            glyph.setScale(22 / glyph.boundingRect().width())
+            glyph.setPos(x + 13, y + 18)
             for label, top, size, color in [
-                (name, 7, 14, "#192e32" if i else "#ffffff"),
-                (subtitle, 31, 12, "#b64536" if not exists else "#087f72" if i else "#dcfff6"),
+                (name, 8, 14, "#1e293b" if i else "#ffffff"),
+                (subtitle, 30, 12, "#ffffff" if not i else "#64748b" if exists else "#b42338"),
             ]:
                 font = QFont("Segoe UI")
                 font.setPixelSize(size)
-                font.setBold(top == 7)
-                title = scene.addSimpleText(QFontMetrics(font).elidedText(label, Qt.ElideMiddle, 208), font)
+                font.setWeight(QFont.DemiBold if top == 8 else QFont.Normal)
+                title = scene.addSimpleText(QFontMetrics(font).elidedText(label, Qt.ElideMiddle, 190), font)
                 title.setParentItem(card)
-                title.setPos(x + 14, y + top)
+                title.setPos(x + 46, y + top)
                 title.setBrush(QColor(color))
         scene.setSceneRect(scene.itemsBoundingRect().adjusted(-20, -24, 20, 24))
 
@@ -474,14 +494,14 @@ class Preview(QWidget):
         self.view.setToolTip("클릭 · 단어 강조 / 드래그 · 범위 강조 / 더블클릭 · 원문 이동 / Esc · 해제")
         palette = self.view.palette()
         for role in (QPalette.Dark, QPalette.Mid, QPalette.Window):
-            palette.setColor(role, QColor("#e9edef"))
+            palette.setColor(role, QColor("#e7ecf3"))
         palette.setColor(QPalette.Base, QColor("white"))
         self.view.setPalette(palette)
         self.empty = QLabel()
         self.empty.setAlignment(Qt.AlignCenter)
         self.empty.setWordWrap(True)
         self.empty.setTextFormat(Qt.PlainText)
-        self.empty.setStyleSheet("color:#66747a; background:#f4f5f6; padding:24px")
+        self.empty.setStyleSheet("color:#475569; background:#f5f8fc; padding:24px")
         self.graph = Graph()
         self.graph.openFile.connect(self.openFile)
         for widget in (self.empty, self.view, self.graph):
@@ -490,40 +510,50 @@ class Preview(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         layout.addWidget(self.stack, 1)
-        bar = QHBoxLayout()
-        bar.setContentsMargins(10, 5, 10, 5)
+        footer = QFrame()
+        footer.setObjectName("previewFooter")
+        footer.setStyleSheet("QFrame#previewFooter{background:#f8fafc;border-top:1px solid #dce3ee}")
+        bar = QHBoxLayout(footer)
+        bar.setContentsMargins(6, 3, 6, 3)
         bar.setSpacing(2)
-        layout.addLayout(bar)
+        layout.addWidget(footer)
 
-        def button(label, hint, action):
+        def button(label, hint, action, glyph=None):
             b = QToolButton()
             b.setText(label)
+            if glyph:
+                b.setIcon(icon(glyph, "#475569"))
+                b.setAccessibleName(hint)
             b.setToolTip(hint)
             b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(action)
-            b.setStyleSheet(self._button_style("#46575c"))
+            b.setStyleSheet(self._button_style("#334155"))
             bar.addWidget(b)
             return b
 
         self.main_selector = QToolButton()
         self.main_selector.setCursor(Qt.PointingHandCursor)
-        self.main_selector.setStyleSheet(self._button_style("#087f72"))
+        self.main_selector.setStyleSheet(self._button_style("#475569"))
+        self.main_selector.setIcon(icon("file", "#2563eb"))
+        self.main_selector.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
         layout.insertWidget(0, self.main_selector)
         self.status = button("", "컴파일 로그 열기", self._show_log)
-        button("↻", "다시 컴파일", self.refresh)
+        button("", "다시 컴파일", self.refresh, "refresh")
         self.fast = True
-        self.quality = button("빠른 보기 ▾", "미리보기 컴파일 방식", self._quality_menu)
+        self.quality = button("빠른 보기 ∨", "미리보기 컴파일 방식", self._quality_menu)
         bar.addStretch()
-        self.minus = button("−", "축소", lambda: self._zoom(1/1.2))
+        self.minus = button("", "축소", lambda: self._zoom(1/1.2), "minus")
         self.fit = button("너비 맞춤", "페이지 너비에 맞추기", lambda: self._zoom(0))
-        self.plus = button("+", "확대", lambda: self._zoom(1.2))
+        self.plus = button("", "확대", lambda: self._zoom(1.2), "plus")
         self._mode = "pdf"
         self.reset()
 
     @staticmethod
     def _button_style(color):
-        return ("QToolButton{border:none; border-radius:6px; font-size:12px; padding:4px 7px;"
-                "background:transparent; color:" + color + "}QToolButton:hover{background:#e8f2ef}")
+        return ("QToolButton{border:1px solid transparent;border-radius:5px;font-size:12px;"
+                "padding:3px 4px;background:transparent;color:" + color + "}"
+                "QToolButton:hover{background:#e2edff}QToolButton:focus{border-color:#2563eb}"
+                "QToolButton:disabled{color:#64748b}")
 
     def jump_failed(self):
         from PySide6.QtWidgets import QToolTip
@@ -548,10 +578,13 @@ class Preview(QWidget):
         menu = QMenu(self)
         fast = menu.addAction("빠른 보기 · 그림과 참고문헌 재사용")
         exact = menu.addAction("원본 보기 · 매번 전체 컴파일")
+        for action in (fast, exact):
+            action.setCheckable(True)
+        (fast if self.fast else exact).setChecked(True)
         choice = menu.exec(self.quality.mapToGlobal(self.quality.rect().topLeft()))
         if choice in (fast, exact) and self.fast != (choice == fast):
             self.fast = choice == fast
-            self.quality.setText("빠른 보기 ▾" if self.fast else "원본 보기 ▾")
+            self.quality.setText("빠른 보기 ∨" if self.fast else "원본 보기 ∨")
             self.refresh()
         menu.deleteLater()
 
@@ -584,7 +617,8 @@ class Preview(QWidget):
         self._zoom(0)
         self.empty.setText("메인 LaTeX 문서를 선택해 주세요.")
         self.status.setText("문서 대기")
-        self.main_selector.setText("미리보기 문서 선택 ▾")
+        self.status.setStyleSheet(self._button_style("#475569"))
+        self.main_selector.setText("미리보기 문서 선택 ∨")
         self.main_selector.setEnabled(False)
         self.stack.setCurrentWidget(self.empty)
         self.labelsChanged.emit()
@@ -624,7 +658,7 @@ class Preview(QWidget):
         if first:
             name = str(main.relative_to(root))
             label = self.main_selector.fontMetrics().elidedText(name, Qt.ElideMiddle, 190)
-            self.main_selector.setText("미리보기 문서 · " + label.replace("&", "&&") + " ▾")
+            self.main_selector.setText("미리보기 문서 · " + label.replace("&", "&&") + " ∨")
             self.main_selector.setToolTip(name + "\n클릭하여 메인 TeX 파일 변경")
             self.main_selector.setEnabled(True)
             try:
@@ -660,7 +694,7 @@ class Preview(QWidget):
             now = time.monotonic()
             if self._pending_since is None:
                 self._pending_since = now
-                self.status.setStyleSheet(self._button_style("#66747a"))
+                self.status.setStyleSheet(self._button_style("#475569"))
                 self.status.setText("업데이트 중…")
                 self.empty.setText("PDF를 만드는 중입니다…")
             self._version += 1
@@ -743,10 +777,10 @@ class Preview(QWidget):
         self._log = log
         if self._pdf:
             warning = re.search(r"^warning:(?! accessing absolute path .[a-z]:[/\\]windows[/\\]fonts[/\\])|Missing character:", log, re.I | re.M)
-            self.status.setStyleSheet(self._button_style("#9a621c" if warning else "#087f72"))
+            self.status.setStyleSheet(self._button_style("#92400e" if warning else "#1d4ed8"))
             self.status.setText(f"●  {self.doc.pageCount()}쪽" + (" · 경고" if warning else ""))
         else:
-            self.status.setStyleSheet(self._button_style("#b64536"))
+            self.status.setStyleSheet(self._button_style("#b42338"))
             self.status.setText("오류 · 이전 PDF" if self.doc.pageCount() else "오류 보기")
             self.empty.setText("PDF를 만들지 못했습니다.\n하단에서 오류를 확인해 주세요.")
         if self._mode == "pdf":

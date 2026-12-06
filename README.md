@@ -16,7 +16,7 @@
 
 [HCDS Lab · JEIU](https://github.com/HCDS-Lab-JEIU)에서 여러 파일로 나뉜 LaTeX 논문을 편집하고 검토하기 위한 Windows 데스크톱 앱입니다. 왼쪽에서 소스를 열고, 오른쪽에서 PDF·파일 연결 그래프·논문 에이전트를 전환합니다. 원고는 로컬에 저장하며, 원할 때 연결된 Git 또는 Overleaf 프로젝트에 게시할 수 있습니다.
 
-[사인파 예제 따라 하기](#사인파-예제-따라-하기) · [화면별 사용법](docs/user-guide/README.md) · [소스로 실행하기](#설치와-실행) · [MIT 라이선스](LICENSE)
+[사인파 예제 따라 하기](#사인파-예제-따라-하기) · [모델과 추론 설정](#codex-모델과-추론-수준) · [화면별 사용법](docs/user-guide/README.md) · [소스로 실행하기](#설치와-실행) · [MIT 라이선스](LICENSE)
 
 [![HCDS Paper Studio에서 사인파 예제의 소스와 PDF를 나란히 연 화면](docs/images/editor.png)](docs/images/editor.png)
 
@@ -60,6 +60,14 @@ tectonic --version
 | [에이전트](docs/user-guide/README.md#에이전트와-figure-1) · `Ctrl+3` | “Figure 1의 캡션이 본문 설명과 일치해?”라고 입력하고 **자료 확인**을 누릅니다. | 그림·캡션·본문 언급과 전송할 소스를 볼 수 있습니다. 이 그림은 LaTeX로 그려서 PDF 한 쪽 전체를 보내기 전에 확인을 받습니다. |
 
 전송 범위를 확인하고 **보내기**를 누르세요. 답변을 검토한 뒤 `Ctrl+S`로 원고를 저장하고 **PDF 내보내기**를 선택합니다. 첫 컴파일 때는 패키지 다운로드에 인터넷 연결이 필요할 수 있습니다.
+
+## Codex 모델과 추론 수준
+
+`Ctrl+,`를 누르거나 하단 상태 표시줄의 모델 이름을 클릭하세요. 모델을 검색하고 추론 수준을 선택한 뒤 **적용**을 누릅니다. 예를 들어 목록에 Astra가 있고 Ultra를 지원하면 두 옵션을 함께 선택할 수 있습니다.
+
+<a href="docs/images/models.png"><img src="docs/images/models.png" width="480" alt="Astra 모델과 Ultra 추론 수준을 선택한 설정창"></a>
+
+초기값은 **Codex 기본 모델 · Low**입니다. 선택값은 다음 AI 요청부터 모든 논문에 적용되고, 앱을 다시 열어도 유지됩니다. [목록 새로고침과 모델 ID 직접 입력 방법](docs/user-guide/README.md#codex-모델과-추론-수준)도 확인하세요.
 
 ## 변경 검토와 호버 번역
 

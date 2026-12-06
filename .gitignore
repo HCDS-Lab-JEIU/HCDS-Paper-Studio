@@ -25,6 +25,7 @@
 !/folio/assistant/chat_store.py
 !/folio/assistant/conversation.py
 !/folio/assistant/image_context.py
+!/folio/assistant/model_settings.py
 !/folio/assistant/paper_bar.py
 !/folio/assistant/recall_bar.py
 
@@ -71,6 +72,8 @@
 !/tests/test_image_context.py
 !/tests/test_images.py
 !/tests/test_labels.py
+!/tests/test_model_settings.py
+!/tests/test_codex_options.py
 !/tests/test_paper_chat.py
 !/tests/test_paper_context.py
 !/tests/test_paper_images.py
@@ -95,6 +98,7 @@
 !/docs/images/hover.png
 !/docs/images/review.png
 !/docs/images/materials.png
+!/docs/images/models.png
 
 !/docs/user-guide/
 !/docs/user-guide/README.md

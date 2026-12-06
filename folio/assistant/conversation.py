@@ -3,12 +3,13 @@ import html
 import sqlite3
 from PySide6.QtCore import Qt, QUrl
 from PySide6.QtGui import QImage, QTextCursor, QTextDocument
-from PySide6.QtWidgets import (QComboBox, QDialog, QHBoxLayout, QInputDialog, QLabel, QMenu,
+from PySide6.QtWidgets import (QDialog, QHBoxLayout, QInputDialog, QLabel, QMenu,
                                QMessageBox, QPushButton, QSizePolicy, QTextBrowser, QVBoxLayout,
                                QWidget)
 from folio.assistant.chat_store import ChatStore
 from folio.assistant.chat_images import view_image
 from folio.assistant.image_context import all_images
+from folio.editor.design import icon, Combo
 
 ERRORS = (sqlite3.Error, OSError, ValueError, KeyError)
 
@@ -28,19 +29,22 @@ class Conversation(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0,0,0,0)
         controls = QHBoxLayout()
+        controls.setSpacing(4)
         layout.addLayout(controls)
-        self.selector = QComboBox()
+        self.selector = Combo()
         self.selector.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
-        self.selector.setStyleSheet("QComboBox{padding:6px 10px;border:1px solid #dce4e1;"
-                                    "border-radius:8px;background:white;color:#273932}")
+        self.selector.setAccessibleName("대화 기록")
+        self.history_icon = icon("history", "#64748b")
         self.selector.setToolTip("이 논문의 이전 대화 열기")
         self.selector.activated.connect(self.switch)
         controls.addWidget(self.selector,1)
-        new = QPushButton("＋ 새 대화")
+        new = QPushButton(icon("plus", "#2563eb"), "새 대화")
         new.setObjectName("flat")
         new.clicked.connect(self.new)
         controls.addWidget(new)
-        more = QPushButton("⋯")
+        more = QPushButton(icon("more", "#475569"), "")
+        more.setFixedWidth(30)
+        more.setAccessibleName("대화 관리")
         more.setObjectName("flat")
         more.setToolTip("대화 관리")
         controls.addWidget(more)
@@ -53,14 +57,17 @@ class Conversation(QWidget):
         self.error = QLabel()
         self.error.setWordWrap(True)
         self.error.setTextFormat(Qt.PlainText)
-        self.error.setStyleSheet("color:#ac4535")
+        self.error.setStyleSheet("color:#b42338;background:#fff1f2;border-radius:5px;padding:6px")
         self.error.hide()
         layout.addWidget(self.error)
         self.browser = QTextBrowser()
         self.browser.setOpenLinks(False)
         self.browser.setOpenExternalLinks(False)
         self.browser.anchorClicked.connect(self.detail)
-        self.browser.setStyleSheet("border:none;background:transparent")
+        self.browser.setStyleSheet("QTextBrowser{border:none;background:transparent;color:#1e293b}")
+        self.browser.document().setDefaultStyleSheet(
+            "p {margin:4px 0 8px;line-height:140%} a {color:#1d4ed8}"
+        )
 
     def problem(self, exc):
         self.error.setText("로컬 대화 기록 오류 · " + str(exc)[:160])
@@ -70,8 +77,10 @@ class Conversation(QWidget):
         sessions = self.store.sessions(self.root)
         self.selector.clear()
         for id_,title in sessions:
-            self.selector.addItem(title,id_)
+            self.selector.addItem(self.history_icon,title,id_)
+            self.selector.setItemData(self.selector.count()-1,f"<qt>{safe(title)}</qt>",Qt.ToolTipRole)
         self.selector.setCurrentIndex(self.selector.findData(self.session))
+        self.selector.setToolTip(f"<qt>이 논문의 이전 대화 열기<br>{safe(self.selector.currentText())}</qt>")
 
     def leave(self):
         p = self.panel
@@ -89,6 +98,7 @@ class Conversation(QWidget):
         p.tray.clear()
         self.browser.clear()
         self.selector.clear()
+        self.selector.setToolTip("이 논문의 이전 대화 열기")
         p.stack.setCurrentIndex(0)
 
     def project(self, root):
@@ -222,10 +232,11 @@ class Conversation(QWidget):
 
     def display(self,row):
         self.panel.stack.setCurrentIndex(1)
-        who={"user":"나","assistant":"HCDS Paper Studio","system":"알림"}.get(row["role"],"알림")
+        who,color={"user":("나","#334155"),"assistant":("HCDS Paper Studio","#1d4ed8")}.get(
+            row["role"],("알림","#92400e"))
         label=safe(row["file"])
-        body=(f'<p style="margin-top:16px;color:#087f72"><b>{who}</b>'
-              f' &nbsp; <span style="font-size:11px;color:#76807d">{label}</span></p>'
+        body=(f'<p style="margin-top:18px;margin-bottom:3px"><b style="color:{color}">{who}</b>'
+              f' &nbsp; <span style="font-size:12px;color:#64748b">{label}</span></p>'
               f'<p style="white-space:pre-wrap">{safe(row["text"])}</p>')
         for image in row["images"]:
             url="folio:img/"+str(image["id"])
@@ -236,13 +247,13 @@ class Conversation(QWidget):
         if row.get("recalled"):
             links=" &nbsp; ".join(f'<a href="folio:img/{i}">#{self.numbers[i]}</a>'
                                    for i in row["recalled"] if i in self.numbers)
-            body+=f'<p style="color:#63736c;font-size:12px">이전 그림 &nbsp; {links}</p>'
+            body+=f'<p style="color:#475569;font-size:12px">이전 그림 &nbsp; {links}</p>'
         if row.get("paper"):
             refs=row["paper"]
             note=f'논문 파일 {len(refs["files"])}개'
             for f in refs["figures"]:
                 note+=f' · Figure {f["number"]} ({f["file"]}:{f["line"]})'
-            body+=f'<p style="color:#087f72;font-size:12px">{safe(note)}</p>'
+            body+=f'<p style="color:#475569;font-size:12px">{safe(note)}</p>'
         if row["edits"] and row["id"]:
             body+=f'<p><a href="folio:edits/{row["id"]}">수정 제안 {len(row["edits"])}개 보기</a></p>'
         self.browser.append(body)

@@ -11,7 +11,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 WORK = ROOT / ".release"
 NAME = "HCDS-Paper-Studio"
-VERSION = "2026.12.06"
+VERSION = "2026.12.06.1"
 APP = WORK / "dist" / NAME
 ARCHIVE = WORK / (NAME + "-Windows-x64.zip")
 ENGINE_SHA = "99ffcfdbf1ebf8bdda9e791942e3d06aedb12463fddc33f07de6f5211c8bf08d"
@@ -51,7 +51,8 @@ def build():
     if APP.exists():
         raise SystemExit("Use an empty .release/dist to avoid including leftover files.")
     ver=WORK/"version.txt"
-    numbers=tuple(map(int, VERSION.split(".")))+(0,)
+    numbers=tuple(map(int, VERSION.split(".")))
+    numbers+= (0,) * (4-len(numbers))
     ver.write_text(f"""VSVersionInfo(ffi=FixedFileInfo(filevers={numbers},prodvers={numbers}),
 kids=[StringFileInfo([StringTable('040904B0', [
 StringStruct('ProductName','HCDS Paper Studio'), StringStruct('CompanyName','HCDS-Lab-JEIU'),

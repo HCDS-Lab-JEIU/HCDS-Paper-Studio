@@ -6,14 +6,14 @@ from folio import ROOT
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from PySide6.QtCore import Qt, QSettings, QSize, QTimer, QSaveFile, QIODevice
+from PySide6.QtCore import Qt, QSettings, QSize, QTimer, QSaveFile, QIODevice, QSignalBlocker
 from PySide6.QtGui import (QFont, QShortcut, QKeySequence, QTextCursor, QTextDocument, QColor,
-                           QPalette)
+                           QPalette, QPainter)
 from PySide6.QtWidgets import (
     QApplication, QWidget, QHBoxLayout, QVBoxLayout, QLabel, QPushButton, QSplitter,
     QTreeWidget, QTreeWidgetItem, QListWidget, QListWidgetItem, QMenu, QStackedWidget,
     QFileDialog, QInputDialog, QMessageBox as Msg, QLineEdit, QPlainTextDocumentLayout,
-    QSizePolicy, QButtonGroup
+    QSizePolicy, QButtonGroup, QTabBar
 )
 from folio.editor.design import STYLE, icon, mono, Editor, Syntax
 from folio.preview.preview import Preview, dependencies
@@ -61,8 +61,16 @@ def layout(parent, name="", vertical=False, margin=(0,0,0,0), spacing=0, height=
     return w, box
 
 
-def label(box, text, style="muted"):
-    w = QLabel(text)
+class PathLabel(QLabel):
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setPen(self.palette().color(QPalette.WindowText))
+        text = self.fontMetrics().elidedText(self.text(), Qt.ElideMiddle, self.width())
+        painter.drawText(self.rect(), Qt.AlignLeft | Qt.AlignVCenter, text)
+
+
+def label(box, text, style="muted", path=False):
+    w = PathLabel(text) if path else QLabel(text)
     w.setTextFormat(Qt.PlainText)
     w.setObjectName(style)
     box.addWidget(w)
@@ -73,7 +81,8 @@ def button(box, symbol, text, slot, style="flat", tip=None):
     b = QPushButton(("  " if symbol and text else "") + text)
     b.setObjectName(style)
     if symbol:
-        b.setIcon(icon(symbol, {"primary":"white","accent":"#087f72"}.get(style,"#46534f")))
+        b.setIcon(icon(symbol, {"primary":"white","accent":"#2563eb","activity":"#e4edff",
+                                "modelStatus":"white"}.get(style,"#536881")))
         b.setIconSize(QSize(17,17))
     b.setCursor(Qt.PointingHandCursor)
     b.setToolTip(tip or text)
@@ -81,6 +90,17 @@ def button(box, symbol, text, slot, style="flat", tip=None):
     b.clicked.connect(lambda:slot())
     box.addWidget(b)
     return b
+
+
+def file_icon(path):
+    ext = path.suffix.lower()
+    if ext in FIG:
+        return icon("image", "#ae5a16")
+    if ext == ".tex":
+        return icon("tex", "#2563eb")
+    if ext == ".bib":
+        return icon("bib", "#7c44bf")
+    return icon("file")
 
 
 def remote_label(root):
@@ -138,7 +158,7 @@ class Window(QWidget):
         self.buffers = {}
         self.items = {}
         self.editor = Editor()
-        self.ai = AssistantPanel(self.editor)
+        self.ai = AssistantPanel(self.editor, self.settings)
         self.preview = Preview()
         self.ai.paper.bind(self.preview)
         self.preview.main_selector.clicked.connect(self.pick_main)
@@ -146,26 +166,43 @@ class Window(QWidget):
         self.preview.jump.connect(self.jump_source)
         self.preview.syncJump.connect(self.sync_source)
         self.editor.paragraphClicked.connect(self.jump_pdf)
-        outer = QHBoxLayout(self)
-        outer.setContentsMargins(0,0,0,0)
-        outer.setSpacing(0)
-        self.rail, side = layout(outer,"rail",True,(14,0,14,12))
+        shell = QVBoxLayout(self)
+        shell.setContentsMargins(0,0,0,0)
+        shell.setSpacing(0)
+        _, outer = layout(shell)
+        activity, actions = layout(outer,"activity",True)
+        activity.setFixedWidth(50)
+        mark = label(actions,"")
+        mark.setFixedHeight(58)
+        mark.setAlignment(Qt.AlignCenter)
+        mark.setPixmap(icon("logo").pixmap(30,30))
+        def tool(symbol, fn, tip):
+            b = button(actions,symbol,"",fn,"activity",tip)
+            b.setIconSize(QSize(22,22))
+            b.setFixedHeight(47)
+            return b
+        self.explorer = tool("explorer",self.toggle_side,"파일 탐색기  Ctrl+B")
+        self.explorer.setCheckable(True)
+        self.explorer.setChecked(True)
+        tool("find",self.show_find,"찾기 및 바꾸기  Ctrl+F")
+        tool("graph",lambda:self.mode("graph"),"소스 그래프  Ctrl+2")
+        tool("ai",lambda:self.mode("ai"),"에이전트  Ctrl+3")
+        actions.addStretch()
+        tool("help",self.help,"사용 안내")
+        tool("settings",self.ai.models.open_picker,"Codex 모델 · 추론 수준  Ctrl+,")
+        self.rail, side = layout(outer,"rail",True)
         self.rail.setFixedWidth(224)
-        _, head = layout(side,margin=(7,0,0,0),spacing=9,height=67)
-        label(head,"").setPixmap(icon("logo").pixmap(34,34))
-        _, mark = layout(head,vertical=True)
-        mark.addStretch()
-        label(mark,"HCDS","brand")
-        label(mark,"Paper Studio","brandName")
-        mark.addStretch()
+        _, head = layout(side,margin=(16,0,8,0),spacing=5,height=58)
+        label(head,"HCDS","brand")
+        label(head,"Paper Studio","brandName")
         head.addStretch()
         button(head,"panel","",self.toggle_side,tip="사이드바 접기  Ctrl+B")
-        button(side,"new","새 논문",self.new_project,"nav")
-        button(side,"folder","폴더 열기",self.choose,"nav")
-        self.recent_btn = button(side,"history","최근 프로젝트",self.recent,"nav")
-        side.addSpacing(22)
-        _, row = layout(side,margin=(10,0,0,0),height=40)
-        label(row,"프로젝트 파일")
+        _, nav = layout(side,vertical=True,margin=(7,0,8,10))
+        button(nav,"new","새 논문",self.new_project,"nav","새 논문  Ctrl+N")
+        button(nav,"folder","폴더 열기",self.choose,"nav","폴더 열기  Ctrl+O")
+        self.recent_btn = button(nav,"history","최근 프로젝트",self.recent,"nav")
+        _, row = layout(side,"sideHeader",margin=(16,0,8,0),height=36)
+        label(row,"프로젝트 파일","section")
         row.addStretch()
         button(row,"plus","",self.add_file,tip="소스 파일 추가")
         self.more = button(row,"more","",self.project_menu,tip="프로젝트 설정")
@@ -179,19 +216,19 @@ class Window(QWidget):
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self.figure_menu)
         side.addWidget(self.tree,3)
-        _, row = layout(side,margin=(10,0,0,0),height=38)
-        label(row,"현재 파일 목차")
+        _, row = layout(side,"sideHeader",margin=(16,0,8,0),height=36)
+        label(row,"현재 파일 목차","section")
         self.sections = QListWidget()
+        self.outline_icon = icon("outline","#7790ba")
+        self.sections.setIconSize(QSize(13,13))
         self.sections.setObjectName("sections")
         self.sections.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.sections.itemClicked.connect(self.goto)
         side.addWidget(self.sections,2)
-        button(side,"help","사용 안내",self.help,"nav")
         _, center = layout(outer,"pane",True)
-        _, bar = layout(center,"bar",margin=(22,0,20,0),spacing=10,height=67)
-        self.expand = button(bar,"panel","",self.toggle_side,tip="사이드바 펼치기")
-        self.expand.hide()
-        self.title = label(bar,"","title")
+        _, bar = layout(center,"bar",margin=(16,0,14,0),spacing=10,height=58)
+        label(bar,"").setPixmap(icon("folder").pixmap(20,20))
+        self.title = label(bar,"","title",path=True)
         self.title.setSizePolicy(QSizePolicy.Preferred,QSizePolicy.Preferred)
         self.title.setMinimumWidth(60)
         self.badge = label(bar,"","badge")
@@ -206,11 +243,24 @@ class Window(QWidget):
         center.addWidget(split,1)
         left, src = layout(split,"pane",True)
         left.setMinimumWidth(350)
-        _, row = layout(src,"bar",margin=(18,0,14,0),spacing=7,height=58)
-        label(row,"").setPixmap(icon("code","#087f72").pixmap(19,19))
-        self.filename = label(row,"","")
-        self.filename.setMinimumWidth(40)
+        _, row = layout(src,"fileRow",height=40)
+        self.files = QTabBar()
+        self.files.setFixedHeight(40)
+        self.files.setObjectName("files")
+        self.files.setAccessibleName("열린 파일")
+        self.files.setExpanding(False)
+        self.files.setDrawBase(False)
+        self.files.setUsesScrollButtons(True)
+        self.files.setElideMode(Qt.ElideMiddle)
+        self.files.setSizePolicy(QSizePolicy.Ignored,QSizePolicy.Fixed)
+        self.files.currentChanged.connect(lambda i:self.open_file(self.files.tabData(i)))
+        self.files.tabCloseRequested.connect(self.close_file)
+        row.addWidget(self.files,1)
         self.main_btn = button(row,"down","",self.file_menu,tip="파일 전환 · 메인 문서 설정")
+        _, row = layout(src,"bar",margin=(15,0,9,0),spacing=5,height=39)
+        label(row,"").setPixmap(icon("code").pixmap(16,16))
+        self.filename = label(row,"",path=True)
+        self.filename.setMinimumWidth(40)
         row.addStretch()
         button(row,"find","",self.show_find,tip="찾기 및 바꾸기  Ctrl+F")
         self.write_btn = button(row,"ai","글쓰기 도구",self.writing,"accent")
@@ -232,23 +282,26 @@ class Window(QWidget):
         esc = QShortcut(QKeySequence("Esc"),self.search)
         esc.setContext(Qt.WidgetWithChildrenShortcut)
         esc.activated.connect(self.hide_find)
-        self.editor.review = EditReview(self.editor, self.settings)
+        self.editor.review = EditReview(self.editor, self.settings, self.ai.models)
         src.addWidget(self.editor.review)
         src.addWidget(self.editor,1)
         src.addWidget(self.ai.suggestion)
-        _, row = layout(src,"foot",margin=(18,0,12,0),spacing=10,height=45)
-        self.pos = label(row,"")
-        self.saved = label(row,"")
+        _, row = layout(shell,"status",margin=(14,0,10,0),spacing=16,height=30)
+        self.saved = label(row,"","state")
         row.addStretch()
+        self.pos = label(row,"","state")
+        self.language = label(row,"","state")
+        self.model_btn = button(row,"settings","",self.ai.models.open_picker,"modelStatus",
+                                "Codex 모델 · 추론 수준  Ctrl+,")
+        self.ai.models.changed.connect(self.model_status)
+        self.model_status()
         self.ai.auto_button.setObjectName("auto")
-        self.ai.auto_button.setIcon(icon("ai","#087f72"))
+        self.ai.auto_button.setIcon(icon("ai","white"))
+        self.ai.auto_button.setCursor(Qt.PointingHandCursor)
         row.addWidget(self.ai.auto_button)
         right, dest = layout(split,"pane",True)
         right.setMinimumWidth(372)
-        _, row = layout(dest,"bar",height=58)
-        row.addStretch()
-        _, tabs = layout(row,"tabs",margin=(3,3,3,3),height=41)
-        row.addStretch()
+        _, tabs = layout(dest,"bar",height=40)
         self.group = QButtonGroup(self)
         self.tabs = {}
         self.pages = QStackedWidget()
@@ -258,8 +311,10 @@ class Window(QWidget):
         for key,sym,name in [("pdf","file","미리보기"),("graph","graph","소스 그래프"),("ai","ai","에이전트")]:
             b = button(tabs,sym,name,lambda k=key:self.mode(k),"tab")
             b.setCheckable(True)
+            b.setFixedHeight(40)
             self.group.addButton(b)
             self.tabs[key]=b
+        tabs.addStretch()
         self.mode("pdf")
         split.setSizes([520,580])
         self.editor.cursorPositionChanged.connect(self.position)
@@ -268,6 +323,9 @@ class Window(QWidget):
         self.outline_timer.timeout.connect(self.outline)
         for seq,fn in [("Ctrl+S",self.save_all),("Ctrl+O",self.choose),("Ctrl+N",self.new_project),
                        ("Ctrl+B",self.toggle_side),("Ctrl+F",self.show_find),("Ctrl+H",self.show_find),
+                       ("Ctrl+,",self.ai.models.open_picker),
+                       ("Ctrl+Tab",lambda:self.cycle_file(1)),("Ctrl+Shift+Tab",lambda:self.cycle_file(-1)),
+                       ("Ctrl+W",lambda:self.close_file(self.files.currentIndex())),
                        ("Ctrl+1",lambda:self.mode("pdf")),("Ctrl+2",lambda:self.mode("graph")),
                        ("Ctrl+3",lambda:self.mode("ai")),("F5",self.preview.refresh)]:
             QShortcut(QKeySequence(seq),self).activated.connect(fn)
@@ -279,7 +337,12 @@ class Window(QWidget):
     def toggle_side(self):
         show = self.rail.isHidden()
         self.rail.setVisible(show)
-        self.expand.setVisible(not show)
+        self.explorer.setChecked(show)
+
+    def model_status(self):
+        name = self.ai.models.summary()
+        self.model_btn.setText("  " + self.model_btn.fontMetrics().elidedText(name,Qt.ElideMiddle,230))
+        self.model_btn.setToolTip(name+"\nCodex 모델 · 추론 수준  Ctrl+,")
 
     def mode(self,key):
         self.tabs[key].setChecked(True)
@@ -412,6 +475,9 @@ class Window(QWidget):
         old=self.buffers
         self.root,self.main,self.path=root,main,None
         self.buffers={first:buffer}
+        with QSignalBlocker(self.files):
+            while self.files.count():
+                self.files.removeTab(self.files.count()-1)
         self.title.setText(root.name)
         self.title.setToolTip(f"{root}\n{remote}")
         self.badge.setText("예제" if root==SAMPLE else "Overleaf" if remote.startswith("git.overleaf.com/") else
@@ -435,7 +501,11 @@ class Window(QWidget):
             return folders[p]
         for p in sorted(paths,key=lambda p:(p!=self.main,str(p).lower())):
             item=QTreeWidgetItem(folder(p.parent),[p.name])
-            item.setIcon(0,icon("file","#087f72" if p==self.main else "#737d78"))
+            item.setIcon(0,file_icon(p))
+            if p==self.main:
+                bold = QFont(self.tree.font())
+                bold.setBold(True)
+                item.setFont(0,bold)
             item.setData(0,ROLE,p)
             item.setToolTip(0,str(p.relative_to(self.root))+(" · 메인 문서" if p==self.main else ""))
             self.items[p]=item
@@ -562,7 +632,7 @@ class Window(QWidget):
 
     def open_file(self,path):
         path=Path(path)
-        if path==self.path or path not in self.items:
+        if path==self.path or (path not in self.items and path not in self.buffers):
             return
         if path.suffix.lower() not in EXT:
             self.mode("graph")
@@ -590,13 +660,68 @@ class Window(QWidget):
         self.editor.highlight()
         self.ai.reset(path,self.root)
         self.ai.moved()
-        self.tree.setCurrentItem(self.items[path])
-        self.tree.scrollToItem(self.items[path])
-        self.filename.setText(path.name)
+        if path in self.items:
+            self.tree.setCurrentItem(self.items[path])
+            self.tree.scrollToItem(self.items[path])
+        self.filename.setText("  ›  ".join(path.relative_to(self.root).parts))
+        ext=path.suffix.lower()
+        self.language.setText("UTF-8     "+{".tex":"LaTeX",".bib":"BibTeX"}.get(ext,ext[1:].upper()))
+        with QSignalBlocker(self.files):
+            index=list(self.buffers).index(path)
+            if index==self.files.count():
+                self.files.addTab(file_icon(path), path.name.replace("&","&&"))
+                self.files.setTabData(index,path)
+                self.files.setTabToolTip(index,str(path.relative_to(self.root)))
+                self.add_close_button(index,path)
+            self.files.setCurrentIndex(index)
         self.editor.setFocus()
         self.position()
         self.changed()
         self.outline()
+
+    def add_close_button(self, index, path):
+        close = QPushButton(icon("close"),"")
+        close.setFixedSize(20,20)
+        close.setIconSize(QSize(14,14))
+        close.setObjectName("closeTab")
+        close.setToolTip("탭 닫기")
+        close.setAccessibleName(f"{path.name} 닫기")
+        close.setCursor(Qt.PointingHandCursor)
+        close.clicked.connect(lambda:self.close_file(list(self.buffers).index(path)))
+        self.files.setTabButton(index,QTabBar.RightSide,close)
+        self.files.tabButton(0,QTabBar.RightSide).setVisible(self.files.count()>1)
+
+    def cycle_file(self, delta):
+        if self.files.count():
+            self.files.setCurrentIndex((self.files.currentIndex()+delta)%self.files.count())
+
+    def close_file(self, index):
+        # Keep one document attached to the editor and the writing tools.
+        if self.files.count()<2 or not 0<=index<self.files.count():
+            return
+        path=self.files.tabData(index)
+        buf=self.buffers[path]
+        if buf.doc.isModified():
+            answer=Msg.question(self,"탭 닫기",f"{path.relative_to(self.root)} 변경 내용을 저장할까요?",
+                                Msg.Save|Msg.Discard|Msg.Cancel,Msg.Save)
+            if answer==Msg.Save:
+                if not self.save_files([path]):
+                    return
+            elif answer!=Msg.Discard:
+                return
+        elif not self.editor.review.persist(buf.doc):
+            return
+        if path==self.path:
+            neighbor=index+1 if index+1<self.files.count() else index-1
+            self.open_file(self.files.tabData(neighbor))
+        with QSignalBlocker(self.files):
+            self.files.removeTab(index)
+            if self.files.count()==1:
+                self.files.tabButton(0,QTabBar.RightSide).hide()
+        del self.buffers[path]
+        if path in self.items:
+            self.items[path].setText(0,path.name)
+        self.changed()
 
     def position(self):
         c=self.editor.textCursor()
@@ -609,10 +734,13 @@ class Window(QWidget):
         if not self.path:
             return
         dirty=self.dirty()
-        self.saved.setText(f"●  미저장 {len(dirty)}" if dirty else "저장됨")
+        self.saved.setText(f"●  미저장 {len(dirty)}" if dirty else "✓  저장됨")
         self.setWindowTitle(("● " if dirty else "")+self.path.name+"  ·  HCDS Paper Studio")
         self.filename.setToolTip(f"{self.path}\n메인 문서  {self.main.name}")
-        for p in self.buffers:
+        for i,p in enumerate(self.buffers):
+            text=("●  " if p in dirty else "")+p.name.replace("&","&&")
+            if self.files.tabText(i)!=text:
+                self.files.setTabText(i,text)
             if p in self.items:
                 self.items[p].setText(0,p.name+("  •" if p in dirty else ""))
         self.outline_timer.start()
@@ -626,6 +754,7 @@ class Window(QWidget):
                 title=m[2] if m else "Abstract"
                 indent="   "*m[1].count("sub") if m else ""
                 item=QListWidgetItem(f" {indent} {title}",self.sections)
+                item.setIcon(self.outline_icon)
                 item.setToolTip(title)
                 item.setData(ROLE,n)
 
@@ -635,8 +764,11 @@ class Window(QWidget):
         self.editor.setFocus()
 
     def save_all(self):
+        return self.save_files(self.dirty())
+
+    def save_files(self, paths):
         try:
-            for p in self.dirty():
+            for p in paths:
                 self.buffers[p].save(p)
                 if not self.editor.review.persist(self.buffers[p].doc):
                     return False
@@ -738,9 +870,11 @@ class Window(QWidget):
         Msg.information(self,"HCDS Paper Studio 사용 안내",
             "Ctrl+N 새 논문    Ctrl+O 폴더 열기    Ctrl+S 모두 저장\n"
             "Ctrl+F 찾기·바꾸기    Ctrl+B 사이드바    Ctrl+1 / 2 / 3 패널 전환\n"
+            "Ctrl+Tab 다음 파일    Ctrl+Shift+Tab 이전 파일    Ctrl+W 탭 닫기\n"
+            "Ctrl+, Codex 모델 및 추론 수준 설정\n"
             "Ctrl+Space 다음 문장    Tab 제안 적용    Esc 제안 닫기\n\n"
-            "미리보기는 저장 전에도 갱신됩니다. F5로 다시 컴파일합니다. 파일명 옆 메뉴에서 메인 문서를 바꿀 수 있습니다.\n\n"
-            "AI 기능에는 Codex 로그인이 필요합니다. 자동 제안은 편집기 아래에서 켭니다.\n\n"
+            "미리보기는 저장 전에도 갱신됩니다. F5로 다시 컴파일합니다. 파일 탭 오른쪽 메뉴에서 메인 문서를 바꿀 수 있습니다.\n\n"
+            "AI 기능에는 Codex 로그인이 필요합니다. 자동 제안은 아래쪽 상태 표시줄에서 켭니다.\n\n"
             "에이전트에 이미지를 붙여넣거나 파일 목록에서 그림을 우클릭해 첨부하세요. "
             "이전 대화는 에이전트 위쪽 목록에서 열 수 있습니다.\n\n"
             "게시는 기존 Git 저장소에서 사용합니다. Overleaf는 Git 연동이 활성화된 프로젝트의 로컬 복제본을 여세요.")
@@ -751,8 +885,9 @@ def application():
     app.setApplicationDisplayName("HCDS Paper Studio")
     app.setStyle("Fusion")
     app.setPalette(app.style().standardPalette())
-    font=QFont("Noto Sans KR")
-    font.setPixelSize(14)
+    font=QFont()
+    font.setFamilies(["Segoe UI","Noto Sans KR","Malgun Gothic"])
+    font.setPixelSize(13)
     app.setFont(font)
     app.setStyleSheet(STYLE)
     return app

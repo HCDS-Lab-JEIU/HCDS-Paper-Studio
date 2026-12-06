@@ -12,6 +12,7 @@ from folio.assistant.recall_bar import RecallBar
 from folio.assistant.paper_bar import PaperBar
 
 from PySide6.QtCore import QEvent, QProcess, Qt, QTimer
+from folio.assistant.model_settings import ModelPicker, valid_model, valid_effort
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QDialog, QFrame, QHBoxLayout, QLabel, QMessageBox, QPlainTextEdit,
@@ -72,7 +73,7 @@ def chat_guide():
     return body.strip() if start and end and len(body)<=2048 else ""
 
 
-def command(directory):
+def codex_path():
     exe = shutil.which("codex.exe") or shutil.which("codex")
     if not exe:
         try:
@@ -81,11 +82,28 @@ def command(directory):
             pass
     if not exe or not Path(exe).is_file():
         raise ValueError("Codex CLI 경로를 확인하고 codex login을 실행하세요.")
+    return str(Path(exe).resolve())
+
+
+def request_timeout(effort):
+    if effort in ("xhigh","max","ultra"):
+        return 900000
+    return 300000 if effort in ("medium","high","") else 120000
+
+
+def command(directory, model="", effort="low"):
+    if not valid_model(model) or not valid_effort(effort):
+        raise ValueError("Codex 모델과 추론 수준을 확인하세요.")
+    exe = codex_path()
     (directory / "schema.json").write_text(json.dumps(SCHEMA), encoding="utf-8")
     args = ["exec", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config",
             "--sandbox", "read-only", "-c", 'approval_policy="never"',
-            "-c", 'web_search="disabled"', "-c", 'model_reasoning_effort="low"',
+            "-c", 'web_search="disabled"',
             "--output-schema", "schema.json", "--enable", "skip_host_skill_discovery"]
+    if model:
+        args.extend(["--model",model])
+    if effort:
+        args.extend(["-c",f'model_reasoning_effort="{effort}"'])
     for feature in ("shell_tool", "shell_snapshot", "unified_exec", "apps", "hooks",
                     "plugins", "multi_agent", "computer_use", "browser_use", "image_generation"):
         args += ["--disable", feature]
@@ -122,17 +140,18 @@ def button(row, label, cb, primary=False):
     b.clicked.connect(cb)
     row.addWidget(b)
     if primary:
-        b.setStyleSheet("QPushButton{background:#087f72;color:white;border:none;border-radius:8px;"
-                        "padding:6px 12px} QPushButton:hover{background:#05665b}")
+        b.setStyleSheet("QPushButton{background:#2563eb;color:white;border:none;border-radius:7px;"
+                        "padding:6px 12px} QPushButton:hover{background:#1d4ed8}")
     else:
         b.setObjectName("outline" if isinstance(row, QVBoxLayout) else "flat")
     return b
 
 
 class AssistantPanel(QWidget):
-    def __init__(self, editor):
+    def __init__(self, editor, settings=None):
         super().__init__()
         self.editor = editor
+        self.models=ModelPicker(settings,codex_path)
         self.process = self.pending = self.path = None
         self.kind = ""
         self.consent = False
@@ -148,7 +167,7 @@ class AssistantPanel(QWidget):
         self.auto_button.toggled.connect(self.toggle)
         self.suggestion = QFrame()
         self.suggestion.setObjectName("hintBar")
-        self.suggestion.setStyleSheet("#hintBar {background:#eff9f7; border-top:1px solid #cde7e1}")
+        self.suggestion.setStyleSheet("#hintBar {background:#eff6ff; border-top:1px solid #cdddf5}")
         box = QVBoxLayout(self.suggestion)
         row = QHBoxLayout()
         box.addLayout(row)
@@ -172,14 +191,14 @@ class AssistantPanel(QWidget):
         intro = QWidget()
         center = QVBoxLayout(intro)
         center.addStretch()
-        for text, style in [("✦", "font-size:32px;color:#087f72"),
-                            ("원고를 함께 다듬어 볼까요?", "font-size:17px;font-weight:bold"),
-                            ("논문을 읽고 현재 파일이나 선택 영역에 수정을 제안합니다.", "color:#64736e")]:
+        for text, style in [("✦  CODEX", "font-size:14px;color:#2563eb;font-weight:600"),
+                            ("원고를 함께 검토하세요", "font-size:21px;font-weight:600;color:#172642"),
+                            ("논문 전체를 참고하거나 선택한 문장에 집중할 수 있습니다.", "color:#586a84")]:
             label = QLabel(text, alignment=Qt.AlignCenter, wordWrap=True)
             label.setStyleSheet(style)
             center.addWidget(label)
         center.addSpacing(16)
-        for question in ("논리의 비약이 있는 부분을 찾아줘", "중복 표현을 줄여 더 간결하게 고쳐줘"):
+        for question in ("Figure 1의 캡션과 본문이 일치해?", "중복 표현을 줄여 더 간결하게 고쳐줘"):
             button(center, question, lambda _, q=question: self.compose.setPlainText(q))
         center.addStretch()
         self.stack.addWidget(intro)
@@ -188,22 +207,29 @@ class AssistantPanel(QWidget):
         card = QFrame()
         card.setObjectName("messageCard")
         card.setStyleSheet("""
-            #messageCard {background:white; border:1px solid #bccfc8; border-radius:16px;}
-            #messageCard QPlainTextEdit {background:white; color:#203832; border:none;
-                padding:2px; font-size:14px; selection-background-color:#277763;}
+            #messageCard {background:white; border:1px solid #b9c9df; border-radius:10px;}
+            #messageCard[editing="true"] {border-color:#2563eb;}
+            #messageCard QPlainTextEdit {background:white; color:#1e293b; border:none;
+                padding:2px; font-size:14px; selection-background-color:#2563eb;}
         """)
         body = QVBoxLayout(card)
         body.setContentsMargins(12, 11, 12, 11)
         body.setSpacing(8)
         self.compose = ChatEditor()
         self.compose.setPlaceholderText("질문을 입력하세요\n이미지를 붙여넣거나 끌어오세요")
-        self.compose.setFixedHeight(78)
+        self.compose.setFixedHeight(65)
         self.tray = ImageTray(self.compose)
         self.recall = RecallBar(self)
         self.paper = PaperBar(self)
         layout.addWidget(self.paper)
         layout.addWidget(self.recall)
         layout.addWidget(card)
+        options=QHBoxLayout()
+        options.addWidget(self.models,1)
+        self.scope=QLabel()
+        self.scope.setStyleSheet("color:#586a84;font-size:12px")
+        options.addWidget(self.scope)
+        body.addLayout(options)
         body.addWidget(self.tray)
         body.addWidget(self.compose)
         card.setAcceptDrops(True)
@@ -211,20 +237,21 @@ class AssistantPanel(QWidget):
         controls = QHBoxLayout()
         body.addLayout(controls)
         self.tray.attach_button.setStyleSheet("""
-            QPushButton {background:#eef5f2; color:#286353; border:none;
-                border-radius:15px; padding:7px 10px;}
-            QPushButton:hover {background:#dcece5;}
+            QPushButton {background:#f1f5fb; color:#334764; border:none;
+                border-radius:6px; padding:6px 10px;}
+            QPushButton:hover {background:#e3ecfa;}
         """)
         controls.addWidget(self.tray.attach_button)
-        self.scope = QLabel()
-        self.scope.setStyleSheet("color:#63736c;font-size:12px")
-        controls.addWidget(self.scope, 1)
+        controls.addStretch()
+        hint=QLabel("Shift+Enter 줄바꿈")
+        hint.setStyleSheet("color:#65758b;font-size:11px")
+        controls.addWidget(hint)
         self.send = button(controls, "보내기", self.submit, True)
         self.send.setStyleSheet("""
-            QPushButton {background:#176954; color:white; font-weight:600;
-                border:none; border-radius:15px; padding:7px 15px;}
-            QPushButton:hover {background:#104e40;}
-            QPushButton:disabled {background:#809991;}
+            QPushButton {background:#2563eb; color:white; font-weight:600;
+                border:none; border-radius:7px; padding:7px 15px;}
+            QPushButton:hover {background:#1d4ed8;}
+            QPushButton:disabled {background:#8395ad;}
         """)
         self.send.setToolTip("Enter로 전송 · Shift+Enter로 줄바꿈")
         editor.textChanged.connect(self.changed)
@@ -317,6 +344,11 @@ class AssistantPanel(QWidget):
             self.delay.start()
 
     def eventFilter(self, watched, event):
+        if watched == self.compose and event.type() in (QEvent.FocusIn,QEvent.FocusOut):
+            card=self.compose.parentWidget()
+            card.setProperty("editing",event.type()==QEvent.FocusIn)
+            card.style().polish(card)
+            card.update()
         if event.type() == QEvent.KeyPress:
             key, mod = event.key(), event.modifiers()
             if key == Qt.Key_Escape and self.kind:
@@ -453,7 +485,10 @@ class AssistantPanel(QWidget):
         try:
             self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
             directory=Path(self.tmp.name)
-            exe, args = command(directory)
+            self.request_options=self.models.values()
+            exe, args = command(directory,*self.request_options)
+            self.deadline.setInterval(request_timeout(self.request_options[1]))
+            self.notice(f"{LABELS[self.kind]} · {self.models.summary()} · 응답 대기 중…")
             flags=[]
             for i,image in enumerate(self.outgoing):
                 name=f"attachment-{i+1}.png"
@@ -479,7 +514,9 @@ class AssistantPanel(QWidget):
         if p is not self.process:
             return
         if code:
-            self.fail("Codex 요청 실패 · CLI 로그인, 네트워크와 사용 한도를 확인하세요.")
+            model, effort = self.request_options
+            self.fail(f"Codex 요청 실패 ({model or '기본 모델'} · {effort or '기본 추론'}). "
+                      "모델 접근 권한과 지원 수준, CLI 로그인 및 사용 한도를 확인하세요.")
             return
         data = bytes(p.readAllStandardOutput())
         self.shutdown()

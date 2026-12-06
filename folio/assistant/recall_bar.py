@@ -32,9 +32,9 @@ class RecallBar(QWidget):
         self.settings = QPushButton()
         self.settings.setFixedSize(102, 54)
         self.settings.setStyleSheet(
-            "QPushButton{font-size:12px;color:#07675b;background:#e6f4ef;"
-            "border:1px solid #d3e9e2;border-radius:9px;}"
-            "QPushButton:hover{background:#dcf0e9;}"
+            "QPushButton{font-size:12px;color:#1e40af;background:#eff6ff;"
+            "padding:0;border:1px solid #bfdbfe;border-radius:6px}"
+            "QPushButton:hover{background:#dbeafe}QPushButton:focus{border-color:#2563eb}"
         )
         self.settings.setToolTip("이 대화에서 자동으로 보낼 그림 설정")
         self.settings.clicked.connect(self.configure)
@@ -46,9 +46,9 @@ class RecallBar(QWidget):
             tile.setIconSize(QSize(39, 26))
             tile.setToolButtonStyle(Qt.ToolButtonTextUnderIcon)
             tile.setStyleSheet(
-                "QToolButton{border:1px solid #dce4e1;background:white;"
-                "border-radius:8px;font-size:11px;color:#37413e;}"
-                "QToolButton:hover{border-color:#087f72;}"
+                "QToolButton{border:1px solid #cbd5e1;background:white;"
+                "border-radius:6px;font-size:11px;color:#334155;padding:0}"
+                "QToolButton:hover,QToolButton:focus{border-color:#2563eb}"
             )
             tile.clicked.connect(lambda _, i=index: self.show_image(i))
             tile.hide()
@@ -79,7 +79,7 @@ class RecallBar(QWidget):
         state = f"{len(selected)}장 함께 전송" if selected else "전송 없음"
         if not self.enabled:
             state = "자동 전송 꺼짐"
-        self.settings.setText(f"이전 그림  ▾\n{state}")
+        self.settings.setText(f"이전 그림  ∨\n{state}")
         if self.selected == selected:
             return
         self.selected = selected
@@ -104,6 +104,8 @@ class RecallBar(QWidget):
         dialog.setWindowTitle("이전 그림 설정")
         dialog.resize(460, 420)
         box = QVBoxLayout(dialog)
+        box.setContentsMargins(18, 18, 18, 18)
+        box.setSpacing(12)
         auto = QCheckBox("이전 그림을 질문과 함께 Codex에 자동 전송")
         auto.setChecked(self.enabled)
         box.addWidget(auto)
@@ -111,6 +113,7 @@ class RecallBar(QWidget):
                       f"새 첨부를 포함해 최대 {MAX_FILES}장까지 보냅니다. "
                       "이 설정은 앱을 다시 열어도 이 대화에만 적용됩니다.")
         note.setWordWrap(True)
+        note.setStyleSheet("color:#475569")
         box.addWidget(note)
         images = QListWidget()
         images.setIconSize(QSize(58, 44))
