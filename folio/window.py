@@ -20,6 +20,7 @@ from folio.preview.preview import Preview, dependencies
 from folio.preview.inverse import locate
 from folio.preview import syncmap
 from folio.assistant.assistant_panel import AssistantPanel
+from folio.editor.edit_review import EditReview
 from folio.paper.publish import publish
 
 HERE = ROOT
@@ -231,6 +232,8 @@ class Window(QWidget):
         esc = QShortcut(QKeySequence("Esc"),self.search)
         esc.setContext(Qt.WidgetWithChildrenShortcut)
         esc.activated.connect(self.hide_find)
+        self.editor.review = EditReview(self.editor, self.settings)
+        src.addWidget(self.editor.review)
         src.addWidget(self.editor,1)
         src.addWidget(self.ai.suggestion)
         _, row = layout(src,"foot",margin=(18,0,12,0),spacing=10,height=45)
@@ -578,7 +581,9 @@ class Window(QWidget):
         self.path=path
         buf=self.buffers[path]
         self.editor.blockSignals(True)
+        self.editor.review.hide_tip()
         self.editor.setDocument(buf.doc)
+        self.editor.review.restore(path)
         self.editor.setTextCursor(buf.cursor)
         self.editor.verticalScrollBar().setValue(buf.scroll)
         self.editor.blockSignals(False)
@@ -633,6 +638,8 @@ class Window(QWidget):
         try:
             for p in self.dirty():
                 self.buffers[p].save(p)
+                if not self.editor.review.persist(self.buffers[p].doc):
+                    return False
                 self.preview.saved(p,self.buffers[p].doc.toRawText().replace("\u2029","\n"))
             return True
         except Exception as e:
@@ -642,6 +649,9 @@ class Window(QWidget):
             self.changed()
 
     def leave(self):
+        for buf in self.buffers.values():
+            if not buf.doc.isModified() and not self.editor.review.persist(buf.doc):
+                return False
         if not self.dirty():
             return True
         answer=Msg.question(self,"미저장 파일","수정한 파일을 모두 저장할까요?",
@@ -712,6 +722,7 @@ class Window(QWidget):
             return
         self.editor.blockSignals(True)
         self.outline_timer.stop()
+        self.editor.review.stop()
         self.remember_chat_view()
         self.settings.sync()
         self.ai.stop_chat()

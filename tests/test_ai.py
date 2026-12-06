@@ -103,3 +103,68 @@ class AssistanceTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+class ReviewTests(unittest.TestCase):
+    def test_ranges_and_translation(self):
+        import sys
+        from unittest.mock import Mock
+        from folio.editor.design import Editor
+        from folio.editor.edit_review import EditReview
+        app = QApplication.instance() or QApplication([])
+        e = Editor()
+        settings = Mock()
+        settings.value.return_value = ""
+        r = e.review = EditReview(e, settings)
+        e.setPlainText("😀 longer B")
+        r.record([(3,"a","longer"),(5,"b","B")])
+        a,b = r.changes()
+        self.assertEqual(len(e.extraSelections()),3)
+        e.textCursor().insertText("prefix ")
+        self.assertEqual(a.left.position(),10)
+        r.language.setCurrentIndex(1)
+        settings.setValue.assert_called_with("reviewLanguage","한국어")
+        script = "import json,sys; sys.stdin.buffer.read(); print(json.dumps(dict(message='ok')))"
+        with patch("folio.editor.edit_review.command",return_value=(sys.executable,["-c",script])):
+            r.translate((a,"한국어"))
+            r.process.waitForFinished(5000)
+        self.assertEqual(a.translations,{"한국어":"ok"})
+        a.cursor().insertText("manual")
+        self.assertEqual(r.changes(),[a,b])
+        self.assertFalse(a.valid())
+        e.setTextCursor(b.left)
+        with patch("folio.editor.edit_review.QDialog.exec",return_value=3):
+            r.inspect()
+        self.assertTrue(e.toPlainText().endswith("manual b"))
+        self.assertEqual(r.changes(),[a])
+
+    def test_reopen_pending_reviews(self):
+        from tempfile import TemporaryDirectory
+        from PySide6.QtCore import QSettings
+        from folio.editor.design import Editor
+        from folio.editor.edit_review import EditReview
+        app = QApplication.instance() or QApplication([])
+        with TemporaryDirectory() as tmp:
+            def reopen(source, name="sample.tex"):
+                e = Editor()
+                e.setPlainText(source)
+                settings = QSettings(str(Path(tmp)/"app.ini"), QSettings.IniFormat)
+                r = e.review = EditReview(e,settings)
+                r.restore(Path(tmp)/name)
+                return r
+            source = "😀 새\n줄!"
+            r = reopen(source)
+            r.record([(3,"old","새\n줄"),(7,"deleted","")])
+            self.assertFalse(reopen(source,"other.tex").changes())
+            conflict = reopen("external")
+            self.assertEqual(len(conflict.changes()),2)
+            self.assertFalse(conflict.marks())
+            r = reopen(source)
+            self.assertEqual(len(r.marks()),2)
+            with patch("folio.editor.edit_review.QDialog.exec",side_effect=[2,0]):
+                r.inspect()
+            r = reopen(source)
+            self.assertEqual([x.before for x in r.changes()],["deleted"])
+            with patch("folio.editor.edit_review.QDialog.exec",return_value=3):
+                r.inspect()
+            self.assertEqual(r.editor.toPlainText(),source+"deleted")
+            self.assertFalse(reopen(source+"deleted").changes())

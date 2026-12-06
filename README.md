@@ -63,7 +63,7 @@ tectonic --version
 
 | 폴더 | 담당 기능 |
 | --- | --- |
-| `folio/editor/` | TeX 편집기 |
+| `folio/editor/` | TeX 편집기, 변경 검토와 호버 번역 |
 | `folio/assistant/` | Codex 요청, 대화 기록과 첨부 이미지 |
 | `folio/paper/` | 원고 분석, 그림, 참고문헌과 Overleaf 게시 |
 | `folio/preview/` | 컴파일, PDF 읽기와 원문 위치 동기화 |

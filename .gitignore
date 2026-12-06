@@ -31,6 +31,7 @@
 !/folio/editor/
 !/folio/editor/__init__.py
 !/folio/editor/design.py
+!/folio/editor/edit_review.py
 
 !/folio/paper/
 !/folio/paper/__init__.py

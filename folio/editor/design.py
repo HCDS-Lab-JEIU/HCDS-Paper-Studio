@@ -148,5 +148,5 @@ class Editor(QPlainTextEdit):
         sel.cursor.clearSelection()
         sel.format.setBackground(QColor("#f2f8f6"))
         sel.format.setProperty(QTextFormat.FullWidthSelection,True)
-        self.setExtraSelections([sel])
+        self.setExtraSelections([sel] + (self.review.marks() if hasattr(self, "review") else []))
         self.gutter.update()

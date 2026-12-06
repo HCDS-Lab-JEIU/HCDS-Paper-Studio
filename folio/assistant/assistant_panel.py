@@ -557,6 +557,8 @@ class AssistantPanel(QWidget):
             cursor.setPosition(pos + units(before), QTextCursor.KeepAnchor)
             cursor.insertText(after)
         cursor.endEditBlock()
+        if hasattr(self.editor, "review"):
+            self.editor.review.record(updates)
         self.editor.setTextCursor(cursor if original.hasSelection() else original)
         self.delay.stop()
         self.editor.setFocus()
